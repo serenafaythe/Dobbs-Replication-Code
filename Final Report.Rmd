@@ -1,0 +1,293 @@
+---
+title: 'The Effect of Dobbs on Women''s Health Research'
+author: "Serena Lee"
+date: "2026-12-11"
+output: pdf_document
+bibliography: references.bib
+---
+
+------------------------------------------------------------------------
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+library(rentrez)
+library(xml2)
+library(tidyverse)
+library(tidytext)
+library(stm)
+library(textstem)
+library(stopwords)
+library(quanteda)
+```
+
+## Introduction
+
+In June 2022, the Supreme Court case *Dobbs v. Jackson Women's Health Organization* overturned Roe v. Wade and returned abortion regulation to the states [@dobbs2022]. The ruling changed clinical practice and public debate, and it may also have changed what scientists study and publish in women’s health research. Research attention is shaped by funding, policy salience, and the questions clinicians face, so a major legal shock could be driver of change in the research literature. First, I identify the major themes in US women's health research from 2015 to 2025 and test whether the prevalence of reproductive-policy topics changed after the ruling, relative to control topics that should not plausibly respond to it. After the topic mode, I check the result with a model-free measure: the monthly share of abstracts that mention key terms related to reproductive health. I find while *Dobbs* coincided with increased research on reproductive topics, this trend cannot be causally attributed to the ruling itself.
+
+## Methods
+
+### Data source
+
+I collected PubMed records through the NCBI Entrez E-utilities API. The query combined MeSH (Medical Subject Headings) terms (Women's Health, Contraception, Abortion Induced, Menopause, Pregnancy Complications, Reproductive Health) with title or abstract keywords ("birth control", "miscarriage", etc.). The search was restricted to English-language records with abstracts and at least one author affiliation containing "United States" or "USA". I requested titles and abstracts from January 2015 to December 2025 (using abstracts as a proxy of the full text to make the collection process feasible). I then created a post-*Dobbs* indicator, defined by the month the article is dated (post-June 2022 onward).
+
+### Data wrangling
+
+To prepare the data for analysis, I removed book chapters, duplicate PubMed IDs (PMIDs), and non-research publication types such as editorials, comments, letters, news items, and errata. Because the search matched any author's affiliation, I then kept only records whose first author's affiliation contained "USA", "United States", or a state abbreviation followed by a zip code. This is a proxy for US-focused research, since it captures where researchers are based, not the population studied. I checked the filter by hand-reviewing 50 rejected records, of which 1 (2%) was US-based (where only a city was mentioned, no country or state). For text analysis, I combined title and abstract to tokenize, lowercase, and remove punctuation, numbers, symbols, and common English stopwords and generic terms in women's health research. Additionally, I dropped tokens under three letters, and trimmed the vocabulary to terms appearing in at least 20 documents and no more than half of all documents. The final document-term matrix had 26,533 documents and 7,292 unique terms. Monthly article volume averaged about 200 records and stayed roughly stable across the study period, with no visible jump at June 2022. Changes in topic shares therefore reflect shifts in content, not a growing or shrinking corpus of articles.
+
+## Statistical analysis
+
+### Topic model
+
+I fit a Structural Topic Model (STM) with the stm package [@JSSv091i02], which can keep topics comparable across time instead of requiring a separate model for each year. Prevalence was modeled as a function of the post-*Dobbs* indicator and a smooth spline by month, so the post-ruling difference is estimated net of a flexible time trend. To determine th enumber of topics, I used held-out likelihood and residuals, which improved with diminishing returns after about K = 25 to 30, and semantic coherence fell steeply after K = 30, so I used K = 30. I focus on six of the 30 topics: four reproductive (abortion, contraception, infertility and pregnancy loss, sexual and reproductive experiences) and two control topics (hypertension and cardiovascular disease, post-menopause). I labeled topics from their highest-probability words (Figure 1) and validated the key topics by reading their three most representative abstracts. Reading representative abstracts supported these labels, though a few included research involving other countries, indicating the first author U.S. affiliation proxy remains imperfect.
+
+```{r topic-plot, fig.width=10, fig.height=6, dpi=300}
+  articles <- readRDS("articles_clean.RDS")
+  fit30 <- readRDS("fit30.rds")
+  topic_key <- readRDS("topic_key.RDS")
+  
+      # reorder topics
+      topic_key <- topic_key |>
+         mutate(
+           label = factor(label, levels = c(
+            "Abortion", "Contraception", "Infertility/\nPregnancy Loss",
+            "Sexual & Reproductive\nExperiences",
+            "Hypertension/\nCardiovascular Disease", "Postmenopause")),
+            group = factor(group, levels = c(
+              "Reproductive", "Control")))  
+      
+      # get beta (probability) values, select top 10 for each topic
+      beta_df <- tidy(fit30, matrix = "beta") |>
+        filter(topic %in% topic_key$topic) |>
+        group_by(topic) |>
+        slice_max(beta, n = 10, with_ties = FALSE) |>
+        ungroup() |>
+        left_join(topic_key, by = "topic") |>
+        mutate(term = reorder_within(term, beta, label))
+      
+      # plot top words
+      top_words_plot <- ggplot(beta_df, aes(x = beta, y = term, fill = group)) +
+        geom_col() +
+        scale_y_reordered() +
+        facet_wrap(~ label, nrow = 2, dir = "v", scales = "free_y") +
+        scale_fill_manual(
+          values = c("Reproductive" = "#562900","Control" = "#8DB0C2"),
+          labels = c("Reproductive" = "Reproductive health topics",
+                     "Control" = "Control topics"))+
+        labs(x = "Word probability (beta)", y = NULL,
+             title = "Figure 1: Top words by topic, labeled") +
+        theme_minimal(base_size = 14) +
+        theme(text = element_text(family = "serif"),
+              plot.title = element_text(hjust = .5),
+              plot.title.position = "plot",
+              legend.position = "top",
+              legend.location = "plot",
+              legend.title = element_blank(),
+              strip.text = element_text(face = "bold"),
+              panel.grid.minor = element_blank())
+        top_words_plot
+```
+
+### Keyword analysis
+
+To check the topic model, I flagged abstracts mentioning "abortion" (excluding spontaneous, missed, threatened, recurrent, and septic abortion, which describe miscarriage), "*Dobbs*" or "*Roe*", "contraception", and "menopause". I computed each keyword's monthly share of articles and fitted a segmented quasibinomial regression to monthly counts (132 observations), with a pre-ruling monthly trend, an immediate jump at June 2022, and a post-ruling change in slope. Quasibinomial standard errors account for overdispersion across months. Contraception was included as a comparison and menopause as a control. I report odds ratios.
+
+## Results
+
+### Topic shifts
+
+Figure 2 shows the estimated change in each topic's expected proportion after June 2022. Abortion is the only topic whose interval excludes zero: its expected share is about 0.02 higher after the ruling, with a 95% interval from just above zero to about 0.04. Contraception (about +0.004), infertility and pregnancy loss (about -0.004), and sexual and reproductive experiences (about -0.011) are not distinguishable from zero. Both control topics near zero, as expected.
+
+```{r coef-plot, fig.width=10, fig.height=6, dpi=300}
+
+        eff <- readRDS("eff.RDS")
+        topic_key <- readRDS("topic_key.RDS")
+      
+      # create object with topics, means, and cis
+      p <- plot.estimateEffect(
+        eff, covariate = "post_dobbs", topics = topic_key$topic, model = fit30,
+        method = "difference", cov.value1 = 1, cov.value2 = 0, omit.plot = TRUE)
+      
+      # transform into a tibble for ggplot
+      diff_df <- tibble(
+        topic = p$topics, estimate = unlist(p$means),
+        ci.lower = map_dbl(p$cis, 1), ci.upper = map_dbl(p$cis, 2)) |>
+        left_join(topic_key, by = "topic") |>
+        mutate(label = fct_reorder(label, estimate),
+               sig = ci.lower > 0 | ci.upper < 0)
+      
+      # plot expected difference in topic proportion
+      coef_plot <- ggplot(
+        diff_df, aes(x = estimate, y = label, color = group)) +
+        geom_vline(
+          xintercept = 0, linetype = "dashed", color = "grey40") +
+        geom_pointrange(
+          aes(xmin = ci.lower, xmax = ci.upper), linewidth = 0.7) +
+        scale_color_manual(
+          values = c("Reproductive" = "#562900",
+                     "Control" = "#8DB0C2")) +
+        labs(
+          x = "Change in expected proportion",
+          y = NULL,
+          title = "Figure 2: Post-Dobbs change in topic prevalence",
+          subtitle = "Adjusted for a smooth time trend") +
+        theme_minimal(
+          base_size = 14) +
+        theme(
+          text = element_text(family = "serif"),
+          plot.title = element_text(hjust = .5),
+          plot.subtitle = element_text(hjust = .5),
+          plot.title.position = "plot",
+          legend.title = element_blank(),
+          panel.grid.minor = element_blank())
+      coef_plot
+ 
+```
+
+The time trends (Figure 3) qualify this result. The abortion topic's expected share rose from about 0.032 around 2018 to about 0.048 by 2021, before the ruling, and then stayed roughly flat. The sexual and reproductive experiences topic rises visibly in 2022 and 2023 even though its step coefficient is slightly negative. The post-*Dobbs* indicator is a step function of time, so the spline can absorb a fast rise and leave a small residual step. The step coefficients should therefore be read together with the trend plots.
+
+```{r time-plot, fig.width=10, fig.height=6, dpi=300}
+
+        eff <- readRDS("eff.RDS")
+        topic_key <- readRDS("topic_key.RDS")
+      
+        #create object with means and cis by month
+         p2 <- plot.estimateEffect(
+           eff, covariate = "month_num", topics = topic_key$topic, 
+           model = fit30, method = "continuous", omit.plot = TRUE)
+ 
+        # transform into a tibble for ggplot
+        time_df <- map_dfr(seq_along(p2$topics), function(i) {
+            tibble(
+              topic = p2$topics[i], month = p2$x, estimate = p2$means[[i]],
+              ci.lower = p2$ci[[i]][1, ], ci.upper = p2$ci[[i]][2, ])}) |>
+          left_join(topic_key, by = "topic") |>
+          mutate(year = 2015 + (month - 1) / 12)|>
+          mutate(label = factor(label, levels = c(
+            "Abortion", "Contraception", "Infertility/\nPregnancy Loss",
+            "Sexual & Reproductive\nExperiences",
+            "Hypertension/\nCardiovascular Disease", "Postmenopause")))
+        
+        # plot monthly topic share
+        time_plot <- ggplot(
+          time_df, aes(x = year, y = estimate, color = group, fill = group)) +
+          geom_ribbon(
+            aes(ymin = ci.lower, ymax = ci.upper), alpha = 0.2, color = NA) +
+          geom_line(linewidth = 0.9) +
+          geom_vline(
+            xintercept = 2015 + 89 / 12, linetype = "dashed", color = "grey40") +
+          facet_wrap(~ label, nrow = 2, dir = "v", scales = "free_y") +
+          scale_color_manual(
+            values = c("Reproductive" = "#562900", "Control" = "#8DB0C2")) +
+          scale_fill_manual(
+            values = c("Reproductive" = "#562900", "Control" = "#8DB0C2")) +
+          scale_x_continuous(breaks = seq(2015, 2025, 2)) +
+          labs(
+            x = NULL,
+            y = "Expected topic proportion",
+            title = "Figure 3: Topic prevalence over time",
+            subtitle = "Dashed line = June 2022") +
+          theme_minimal(
+            base_size = 14) +
+          theme(
+            text = element_text(family = "serif"),
+            plot.title = element_text(hjust = .5),
+            plot.subtitle = element_text(hjust = .5),
+            plot.title.position = "plot",
+            legend.position = "none",
+            strip.text = element_text(face = "bold"),
+            panel.grid.minor = element_blank())
+        time_plot
+```
+
+### Keywords
+
+The keyword analysis (Figure 4) agrees with the topic model. Mentions of "*Dobbs*" or "*Roe*" were essentially zero until early 2022 and then rose to about 3% of articles, where they stayed. The abortion keyword share rose from about 4% in 2018 to a peak near 9 to 10% in 2023, then eased to about 8%. Menopause stayed near 9% throughout. Contraception rose to a peak near the ruling and fell back afterward.
+
+```{r keyword-plot, fig.width=10, fig.height=6, dpi=300}
+
+      kw <- readRDS("kw.RDS")
+
+      # label keywords
+      kw_key <- tibble::tribble(
+        ~keyword,        ~label,                      ~group,
+        "abortion_ind",  "Abortion",                  "Reproductive",
+        "contraception", "Contraception",             "Reproductive",
+        "dobbs",         "Dobbs / Roe mentions",      "Reproductive",
+        "menopause",     "Menopause",                 "Control")
+      
+      # group mentions by month
+      kw_monthly <- kw |>
+        group_by(month_num) |>
+        summarise(across(c(abortion_ind, contraception, dobbs, menopause),
+                         mean), .groups = "drop") |>
+        pivot_longer(-month_num, names_to = "keyword", values_to = "share") |>
+        left_join(kw_key, by = "keyword") |>
+        mutate(year  = 2015 + (month_num - 1) / 12,
+               label = factor(label, levels = c("Abortion", "Contraception",
+                                          "Dobbs / Roe mentions", "Menopause")))
+        # plot article mentions per month
+        keyword_plot <- ggplot(
+          kw_monthly, aes(x = year, y = share, color = group)) +
+          geom_line(
+            alpha = 0.3, linewidth = 0.4) +
+          geom_smooth(
+            method = "loess", span = 0.4, se = FALSE, linewidth = 0.9) +
+          geom_vline(
+            xintercept = 2015 + 89 / 12, 
+            linetype = "dashed", color = "grey40") +
+          facet_wrap( 
+            ~ label, nrow = 2, dir = "v", scales = "free_y") +
+          scale_color_manual(
+            values = c("Reproductive" = "#562900",
+               "Control" = "#8DB0C2")) +
+          scale_x_continuous(
+            breaks = seq(2015, 2025, 2)) +
+          scale_y_continuous(
+            labels = scales::percent_format(accuracy = 1)) +
+          labs(
+            x = NULL,
+            y = "Share of articles mentioning keyword",
+            title = "Figure 4: Keyword mentions over time",
+            subtitle = "Dashed line = June 2022") +
+          theme_minimal(
+            base_size = 14) +
+          theme(
+            text = element_text(family = "serif"),
+            plot.title = element_text(hjust = .5),
+            plot.subtitle = element_text(hjust = .5),
+            plot.title.position = "plot",
+            legend.position = "none",
+            strip.text = element_text(face = "bold"),
+            panel.grid.minor = element_blank())
+        keyword_plot
+```
+
+Table 1 shows the segmented regression results. For each keyword, I counted how many articles mentioned it each month out of that month's total and ran a model to see how the odds that an article mentions the keyword change over time, allowing the trend to bend at June 2022. This result is the steady monthly change in odds before the ruling, the one-time jump in odds at June 2022 relative to where the pre-ruling trend would have been, and the change in the monthly slope after June 2022.
+
+```{r}
+
+kw_results <- readRDS("kw_results.RDS")
+
+table1 <- tibble::tribble(
+  ~"Keyword", ~"Monthly change before ruling", ~"Jump at June 2022",
+  ~"Monthly Change after ruling",
+  "Abortion",      kw_results$OR[1], kw_results$OR[2], kw_results$OR[3],
+  "Contraception", kw_results$OR[4], kw_results$OR[5], kw_results$OR[6],
+  "Menopause",     kw_results$OR[7], kw_results$OR[8], kw_results$OR[9])
+
+kableExtra::kable(table1, caption = "Monthy changes in keyword mentions")
+```
+
+The odds that an article mentioned abortion rose about 0.6% per month before the ruling, jumped by about 63% at June 2022, and then grew more slowly than before. All of these values are significant with 95% confidence. Contraception and menopause showed minor jumps, although these jumps are not statistically significant. The keyword measure shows a larger change than the topic measure because it counts any abstract that mentions abortion, while a topic captures papers primarily about it.
+
+## Discussion
+
+Three lines of evidence point the same way. The topic model shows a small post-*Dobbs* increase in the abortion topic, the keyword analysis shows a jump in abortion mentions at June 2022, and explicit references to *Dobbs* or *Roe* appear almost only after the ruling. The controls behave as expected, with no comparable break. The most defensible reading is that *Dobbs* coincided with a shift in research attention toward abortion, on top of a rise that began around 2018. That earlier rise is consistent with anticipation, such as state restrictions and the case reaching the Supreme Court or the May 2022 draft opinion leak, but this design cannot test that explanation. If *Dobbs* had an effect, the data are equally consistent with a continuation of an existing trend.
+
+The analysis has several limitations. First, first-author location is an imperfect proxy for US-focused research: representative abstracts included studies from Chile and Ghana. The filter also missed a small share of US records (about 2% of those rejected in a 50-record check) and could not classify records without affiliations. Additionally, the query was anchored on MeSH terms that favor obstetric content, so the corpus may not represent all women's health research. In the topic model, some topics blend themes due to the highly variable types of research in women’s health. Finally, even though it is statistically significant, the hard break at June 2022 cannot separate the ruling from other events happening around the same time. Overall, these results show strong associations, but not causation.
+
+## Reproducibility
+
+Data were pulled from PubMed on December 3rd, 2026, with the query described above. Code and data are available at [link].
+
+## References
