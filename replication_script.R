@@ -16,121 +16,117 @@ library(quanteda)
 # DO NOT RUN WITHOUT PERSONAL API KEY
 # requires api key to get 10 results per second, otherwise 3
 
-set_entrez_key(Sys.getenv("ENTREZ_KEY")) # set api key
+  set_entrez_key(Sys.getenv("ENTREZ_KEY")) # set api key
 
-# Women's health search terms
-base_query <- '("Women\'s Health"[MeSH] OR "Contraception"[MeSH] 
-OR "Abortion, Induced"[MeSH] OR "Menopause"[MeSH]
-OR "Pregnancy Complications"[MeSH] OR "Reproductive Health"[MeSH]
-OR "birth control"[Title/Abstract] OR "miscarriage"[Title/Abstract])
-AND ("United States"[Affiliation] OR "USA"[Affiliation])
-AND hasabstract AND English[lang]'
+  # Women's health search terms
+  base_query <- '("Women\'s Health"[MeSH] OR "Contraception"[MeSH] 
+  OR "Abortion, Induced"[MeSH] OR "Menopause"[MeSH]
+  OR "Pregnancy Complications"[MeSH] OR "Reproductive Health"[MeSH]
+  OR "birth control"[Title/Abstract] OR "miscarriage"[Title/Abstract])
+  AND ("United States"[Affiliation] OR "USA"[Affiliation])
+  AND hasabstract AND English[lang]'
 
 # function to get PubMed id numbers containing terms
 # returns a warning if more than 10k results
-get_pmids <- function(start, end) {
-  q <- sprintf('(%s) AND ("%s"[PDAT] : "%s"[PDAT])', base_query, start, end)
-  res <- entrez_search(db = "pubmed", term = q, retmax = 10000)
-  if (res$count > 10000) warning("Over 10k results for ", start, # warning
-                                 ": split into smaller windows")
-  tibble(pmid = res$ids, window = start)
-}
+  get_pmids <- function(start, end) {
+    q <- sprintf('(%s) AND ("%s"[PDAT] : "%s"[PDAT])', base_query, start, end)
+    res <- entrez_search(db = "pubmed", term = q, retmax = 10000)
+    if (res$count > 10000) warning("Over 10k results for ", start, # warning
+                                   ": split into smaller windows")
+    tibble(pmid = res$ids, window = start)
+  }
 
 # function to parse articles for data
-parse_articles <- function(ids) {
-  raw  <- entrez_fetch( #fetch articles with collected pmids
-    db = "pubmed", id = ids, rettype = "xml", parsed = FALSE)
-  doc  <- xml2::read_xml(raw)
-  arts <- xml2::xml_find_all(doc, "//PubmedArticle") # collect articles
-  purrr::map_dfr(arts, function(a) { # map article details
-    tibble::tibble(
-      pmid        = xml2::xml_text(x =
-        xml2::xml_find_first(a, ".//MedlineCitation/PMID")),
-      title       = xml2::xml_text(        
-        xml2::xml_find_first(a, ".//ArticleTitle")),
-      abstract    = paste(xml2::xml_text(
-        xml2::xml_find_all(a, ".//Abstract/AbstractText")), collapse = " "),
-      year        = xml2::xml_text(
-        xml2::xml_find_first(a, ".//Article/Journal/JournalIssue/PubDate/Year")),
-      month       = xml2::xml_text(
-        xml2::xml_find_first(a, ".//Article/Journal/JournalIssue/PubDate/Month")),
-      journal     = xml2::xml_text(
-        xml2::xml_find_first(a, ".//Article/Journal/Title")),
-      first_affil = xml2::xml_text(
-        xml2::xml_find_first(a, ".//AuthorList/Author[1]/AffiliationInfo/Affiliation")),
-      pub_type    = paste(xml2::xml_text(
-        xml2::xml_find_all(a, ".//PublicationType")), collapse = "; "),
-      mesh        = paste(xml2::xml_text(
-        xml2::xml_find_all(a, ".//MeshHeading/DescriptorName")), collapse = "; ")
-    )
-  })
-}
+  parse_articles <- function(ids) {
+    raw  <- entrez_fetch( #fetch articles with collected pmids
+      db = "pubmed", id = ids, rettype = "xml", parsed = FALSE)
+    doc  <- xml2::read_xml(raw)
+    arts <- xml2::xml_find_all(doc, "//PubmedArticle") # collect articles
+    purrr::map_dfr(arts, function(a) { # map article details
+      tibble::tibble(
+        pmid        = xml2::xml_text(x =
+          xml2::xml_find_first(a, ".//MedlineCitation/PMID")),
+        title       = xml2::xml_text(
+          xml2::xml_find_first(a, ".//ArticleTitle")),
+        abstract    = paste(xml2::xml_text(
+          xml2::xml_find_all(a, ".//Abstract/AbstractText")), collapse = " "),
+        year        = xml2::xml_text(
+          xml2::xml_find_first(a, ".//Article/Journal/JournalIssue/PubDate/Year")),
+        month       = xml2::xml_text(
+          xml2::xml_find_first(a, ".//Article/Journal/JournalIssue/PubDate/Month")),
+        journal     = xml2::xml_text(
+          xml2::xml_find_first(a, ".//Article/Journal/Title")),
+        first_affil = xml2::xml_text(
+          xml2::xml_find_first(a, ".//AuthorList/Author[1]/AffiliationInfo/Affiliation")),
+        pub_type    = paste(xml2::xml_text(
+          xml2::xml_find_all(a, ".//PublicationType")), collapse = "; "),
+        mesh        = paste(xml2::xml_text(
+          xml2::xml_find_all(a, ".//MeshHeading/DescriptorName")), collapse = "; ")
+      )
+    })
+  }
 
 # function to fetch in batches and see any errors that may occur
 # stays within api limits (WITH KEY, must sleep longer if no key)
 
-fetch_all <- function(pmids, batch_size = 200) { 
-  batches <- split( # splits pmids into batches
-    pmids, ceiling(seq_along(pmids) / batch_size))
-  map_dfr(seq_along(batches), function(i) { 
-    Sys.sleep(0.15) 
-    tryCatch(parse_articles(batches[[i]]), # map pmids to parse_articles
-             error = function(e) { message( # error message
-               "Batch ", i, " failed: ", e$message); NULL })
-  })
-}
+  fetch_all <- function(pmids, batch_size = 200) { 
+    batches <- split( # splits pmids into batches
+      pmids, ceiling(seq_along(pmids) / batch_size))
+    map_dfr(seq_along(batches), function(i) { 
+      Sys.sleep(0.15) 
+      tryCatch(parse_articles(batches[[i]]), # map pmids to parse_articles
+               error = function(e) { message( # error message
+                 "Batch ", i, " failed: ", e$message); NULL })
+    })
+  }
 
 # monthly windows, 2015-2025 to get monthly data
-months <- seq(as.Date("2015-01-01"), as.Date("2025-12-01"), by = "month")
-windows <- tibble(
-  start = format(months, "%Y/%m/%d"),
-  end   = format(seq(months[2], by = "month",
-                     length.out = length(months)) - 1, "%Y/%m/%d")
-)
+  months <- seq(as.Date("2015-01-01"), as.Date("2025-12-01"), by = "month")
+  windows <- tibble(
+    start = format(months, "%Y/%m/%d"),
+    end   = format(seq(months[2], by = "month",
+                       length.out = length(months)) - 1, "%Y/%m/%d")
+  )
 
 # function to pull one year at a time using montly windows
-pull_year <- function(yr) {
-  w  <- windows[format(months, "%Y") == as.character(yr), ] # monthly windows
-  pm <- map2_dfr(w$start, w$end, get_pmids) |> # gather pmids for each month
-    distinct(pmid, .keep_all = TRUE) # keep only individual pmids (no duplicates)
-  art <- fetch_all(pm$pmid) |> # fetch articles
-    left_join(pm, by = "pmid") |> # add pmid data to get publication date
-    mutate(pub_date = as.Date(window, format = "%Y/%m/%d"))
-  message(yr, ": ", nrow(pm), " pmids, ", nrow(art), " articles") # message
-  saveRDS(art, paste0("articles_", yr, ".rds")) # create 1 RDS object/year
-  art
-}
+  pull_year <- function(yr) {
+    w  <- windows[format(months, "%Y") == as.character(yr), ] # monthly windows
+    pm <- map2_dfr(w$start, w$end, get_pmids) |> # gather pmids for each month
+      distinct(pmid, .keep_all = TRUE) # keep only individual pmids (no duplicates)
+    art <- fetch_all(pm$pmid) |> # fetch articles
+      left_join(pm, by = "pmid") |> # add pmid data to get publication date
+      mutate(pub_date = as.Date(window, format = "%Y/%m/%d"))
+    message(yr, ": ", nrow(pm), " pmids, ", nrow(art), " articles") # message
+    
+    saveRDS(art, paste0(
+      "Replication/Yearly_Articles/articles_", yr, ".rds")) # create 1 RDS object/year
+    art
+  }
 
 # pull all years in a loop
 # output is 10 RDS objects, one per year
-for (yr in 2015:2025) pull_year(yr)
+  for (yr in 2015:2025) pull_year(yr)
 
 # bind years
-articles <- map_dfr(2015:2025, ~ readRDS(paste0("articles_", .x, ".rds")))|>
-  distinct(pmid, .keep_all = TRUE)
+  articles <- map_dfr(2015:2025, ~ readRDS(
+    paste0("Replication/Yearly_Articles/articles_", .x, ".rds")))|>
+    distinct(pmid, .keep_all = TRUE)
 
 # save as r object to recall
-saveRDS(articles, "articles_all_raw.rds")
+# saveRDS(articles, "Replication/articles_all_raw.rds")
 
 # data cleaning-----------------------------------------------------------------
-  articles_all_raw <- readRDS("articles_all_raw.rds")
+  articles_all_raw <- readRDS("Replication/articles_all_raw.rds")
 #_______________________________________________________________________________
 
 # keep journal articles only
 
 table(unlist(strsplit(articles_all_raw$pub_type, "; "))) # possible pub_types
   # types to remove
-  drop_types <- "Editorial|Comment|Letter|News|Published Erratum|
-  Retracted Publication|Interview|Biography|Autobiography|Portrait|Lecture|
-  Legal Case|Personal Narrative|Historical Article|Conference Proceedings|
-  Introductory Journal Article|Duplicate Publication|Preprint|Dataset|
-  Video-Audio Media|Clinical Trial Protocol|
-  Clinical Trial, Veterinary|Observational Study,
-  Veterinary|Randomized Controlled Trial, Veterinary"
+  drop_types <- "Editorial|Comment|Letter|News|Published Erratum|Retracted Publication|Interview|Biography|Autobiography|Portrait|Lecture|Legal Case|Personal Narrative|Historical Article|Conference Proceedings|Introductory Journal Article|Duplicate Publication|Preprint|Dataset|Video-Audio Media|Clinical Trial Protocol|Clinical Trial, Veterinary|Observational Study,Veterinary|Randomized Controlled Trial, Veterinary"
 
 articles <- articles_all_raw |> # drop unwanted types
   filter(!grepl(drop_types, pub_type)) 
-
 
 # keep only first author US
   # pattern to find US affiliation for first author
@@ -148,7 +144,7 @@ articles <- articles |>
       as.integer(format(pub_date, "%m")),
     post_dobbs = as.integer(pub_date >= as.Date("2022-06-01")))
 
-saveRDS(articles, "articles_clean.rds") # saved for following sections
+# saveRDS(articles, "Replication/articles_clean.rds") # saved for following sections
 
 ## manual check----
 
@@ -174,7 +170,7 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
 #_______________________________________________________________________________
     
 # prep for stm------------------------------------------------------------------
-  articles <- readRDS("articles_clean.rds")
+  articles <- readRDS("Replication/articles_clean.rds")
 #_______________________________________________________________________________
   
   # create corpus
@@ -223,11 +219,11 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
       # format for stm
       stm_in  <- convert(dfm_all, to = "stm")
       
-  saveRDS(stm_in, "stm_input.rds") # saved for following sections
+# saveRDS(stm_in, "Replication/stm_input.rds") # saved for following sections
   
 #_______________________________________________________________________________
 # choose k ---------------------------------------------------------------------
-  stm_in <- readRDS("stm_input.rds")
+  stm_in <- readRDS("Replication/stm_input.rds")
 #_______________________________________________________________________________     
   set.seed(123) # for replication
       
@@ -238,7 +234,7 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
                                prevalence = ~ post_dobbs + s(month_num),
                                data = stm_in$meta, init.type = "Spectral")
     
-  saveRDS(k_search, "k_search.rds") # saved for replication
+# saveRDS(k_search, "Replication/k_search.rds") # saved for replication
       
 # Results + plot
     k_search <- readRDS("k_search.rds")
@@ -246,7 +242,7 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
     
 #_______________________________________________________________________________
 # run model --------------------------------------------------------------------
-  stm_in <- readRDS("stm_input.rds")
+  stm_in <- readRDS("Replication/stm_input.rds")
 #_______________________________________________________________________________
   set.seed(123) # for replication     
 
@@ -255,13 +251,14 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
                  prevalence = ~ post_dobbs + s(month_num), data = stm_in$meta,
                  init.type = "Spectral", max.em.its = 75, verbose = TRUE)
     
-  saveRDS(fit30, "fit30.rds") # saved for following sections
+# saveRDS(fit30, "Replication/fit30.rds") # saved for following sections
       
 #_______________________________________________________________________________     
 # analysis ---------------------------------------------------------------------
-  articles <- readRDS("articles_clean.rds")
-  stm_in <- readRDS("stm_input.rds")
-  fit30 <- readRDS("fit30.rds")
+  # Read in these three objects for following analysis sections
+  articles <- readRDS("Replication/articles_clean.rds")
+  stm_in <- readRDS("Replication/stm_input.rds")
+  fit30 <- readRDS("Replication/fit30.rds")
 #_______________________________________________________________________________ 
   ## articles per month----
   monthly_n <- articles |> count(month_num) |>
@@ -318,8 +315,8 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
       eff <- estimateEffect(1:30 ~ post_dobbs + s(month_num), fit30,
                             meta = stm_in$meta, uncertainty = "Global")
       
-      # for following sections
-      # saveRDS(eff, "eff.RDS")
+      # saveRDS(eff, "Replication/eff.rds") # for following sections
+      
     # label topics
       topic_key <- tribble(
         ~topic, ~label,                                  ~group,
@@ -331,7 +328,7 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
         7,      "Hypertension/\nCardiovascular Disease", "Control"
       )
       # for following sections
-      # saveRDS(topic_key, "topic_key.RDS")
+      # saveRDS(topic_key, "Replication/topic_key.rds")
       
       # create object with topics, means, and cis
       p <- plot.estimateEffect(
@@ -373,7 +370,7 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
       coef_plot
  
  # export plot
- # ggsave("coef_plot.png", coef_plot, width = 8, height = 5, dpi = 300)
+ # ggsave("Figures/coef_plot.png", coef_plot, width = 8, height = 5, dpi = 300)
  
       # get coefficients
       diff_df |> mutate(label = gsub("\n", " ", label)) |>
@@ -381,8 +378,8 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
   
   ## plot monthly topic share ----
  
-        eff <- readRDS("eff.RDS")
-        topic_key <- readRDS("topic_key.RDS")
+        eff <- readRDS("Replication/eff.RDS")
+        topic_key <- readRDS("Replication/topic_key.RDS")
       
         #create object with means and cis by month
          p2 <- plot.estimateEffect(
@@ -433,7 +430,7 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
         time_plot
         
 # export plot
-# ggsave("time_plot.png", time_plot, width = 10, height = 6, dpi = 300)
+# ggsave("Figures/time_plot.png", time_plot, width = 10, height = 6, dpi = 300)
 
   ## plot keyword time series ----
 
@@ -441,13 +438,14 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
       kw <- articles |>
         mutate(txt = tolower(paste(title, abstract)),
        abortion      = grepl("\\babortion", txt), 
-        # exclude miscarriage use
-        abortion_ind  = abortion & !grepl("spontaneous abortion|missed abortion|threatened abortion|recurrent abortion|septic abortion", txt),
+       # exclude miscarriage use
+       abortion_ind  = abortion & !grepl("spontaneous abortion|missed abortion|threatened abortion|recurrent abortion|septic abortion", txt),
        dobbs         = grepl("\\bdobbs\\b|\\broe v\\.? wade|post-roe", txt),
        contraception = grepl("contracepti", txt),   # comparison
        menopause     = grepl("menopaus", txt))      # control
         
-      # saveRDS(kw, "kw.RDS")
+      # saveRDS(kw, "Replication/kw.rds") # for replication
+        
       # label keywords
       kw_key <- tibble::tribble(
         ~keyword,        ~label,                      ~group,
@@ -503,10 +501,12 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
         keyword_plot
 
 # export plot
-# ggsave("keyword_plot.png", keyword_plot, width = 10, height = 6, dpi = 300)
+# ggsave("Figures/keyword_plot.png", keyword_plot, width = 10, height = 6, dpi = 300)
 
   ## segmented regression ----
 
+  kw <- readRDS("Replication/kw.rds")
+        
   # monthly kewywords for regression
   monthly_kw <- kw |>
     group_by(month_num) |>
@@ -530,12 +530,14 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
   kw_results <- map_dfr(c("abortion", "contraception", "menopause"), fit_kw) |>
     filter(term != "(Intercept)") |>
     mutate(across(c(OR, `2.5 %`, `97.5 %`, dispersion), ~ round(.x, 3)))
+  
   kw_results
   
-  saveRDS(kw_results, "kw_results.RDS")
+  # saveRDS(kw_results, "Replication/kw_results.RDS") # for replication
+  
   ## plot top words----
 
-      topic_key <- readRDS("topic_key.RDS")
+      topic_key <- readRDS("Replication/topic_key.rds")
   
       # reorder topics
       topic_key <- topic_key |>
@@ -579,6 +581,6 @@ saveRDS(articles, "articles_clean.rds") # saved for following sections
         top_words_plot
 
 #  export plot
-# ggsave("top_words_plot.png", top_words_plot, width = 10, height = 6, dpi = 300)
+# ggsave("Figures/top_words_plot.png", top_words_plot, width = 10, height = 6, dpi = 300)
 
 #_______________________________________________________________________________
