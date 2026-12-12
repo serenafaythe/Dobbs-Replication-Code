@@ -288,6 +288,6 @@ The analysis has several limitations. First, first-author location is an imperfe
 
 ## Reproducibility
 
-Data were pulled from PubMed on December 3rd, 2026, with the query described above. Code and data are available at <https://github.com/serenafaythe/Dobbs-Replication-Code)>.
+Data were pulled from PubMed on December 3rd, 2026, with the query described above. Code and data are available at <https://github.com/serenafaythe/Dobbs-Replication-Code>.
 
 ## References
