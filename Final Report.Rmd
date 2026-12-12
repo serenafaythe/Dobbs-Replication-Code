@@ -41,9 +41,9 @@ To prepare the data for analysis, I removed book chapters, duplicate PubMed IDs 
 I fit a Structural Topic Model (STM) with the stm package [@JSSv091i02], which can keep topics comparable across time instead of requiring a separate model for each year. Prevalence was modeled as a function of the post-*Dobbs* indicator and a smooth spline by month, so the post-ruling difference is estimated net of a flexible time trend. To determine th enumber of topics, I used held-out likelihood and residuals, which improved with diminishing returns after about K = 25 to 30, and semantic coherence fell steeply after K = 30, so I used K = 30. I focus on six of the 30 topics: four reproductive (abortion, contraception, infertility and pregnancy loss, sexual and reproductive experiences) and two control topics (hypertension and cardiovascular disease, post-menopause). I labeled topics from their highest-probability words (Figure 1) and validated the key topics by reading their three most representative abstracts. Reading representative abstracts supported these labels, though a few included research involving other countries, indicating the first author U.S. affiliation proxy remains imperfect.
 
 ```{r topic-plot, fig.width=10, fig.height=6, dpi=300}
-  articles <- readRDS("articles_clean.RDS")
-  fit30 <- readRDS("fit30.rds")
-  topic_key <- readRDS("topic_key.RDS")
+  articles  <- readRDS("Replication/articles_clean.rds")
+  fit30     <- readRDS("Replication/fit30.rds")
+  topic_key <- readRDS("Replication/topic_key.rds")
   
       # reorder topics
       topic_key <- topic_key |>
@@ -99,8 +99,8 @@ Figure 2 shows the estimated change in each topic's expected proportion after Ju
 
 ```{r coef-plot, fig.width=10, fig.height=6, dpi=300}
 
-        eff <- readRDS("eff.RDS")
-        topic_key <- readRDS("topic_key.RDS")
+        eff       <- readRDS("Replication/eff.rds")
+        topic_key <- readRDS("Replication/topic_key.rds")
       
       # create object with topics, means, and cis
       p <- plot.estimateEffect(
@@ -147,8 +147,8 @@ The time trends (Figure 3) qualify this result. The abortion topic's expected sh
 
 ```{r time-plot, fig.width=10, fig.height=6, dpi=300}
 
-        eff <- readRDS("eff.RDS")
-        topic_key <- readRDS("topic_key.RDS")
+        eff       <- readRDS("Replication/eff.rds")
+        topic_key <- readRDS("Replication/topic_key.rds")
       
         #create object with means and cis by month
          p2 <- plot.estimateEffect(
@@ -205,7 +205,7 @@ The keyword analysis (Figure 4) agrees with the topic model. Mentions of "*Dobbs
 
 ```{r keyword-plot, fig.width=10, fig.height=6, dpi=300}
 
-      kw <- readRDS("kw.RDS")
+      kw <- readRDS("Replication/kw.rds")
 
       # label keywords
       kw_key <- tibble::tribble(
@@ -266,7 +266,7 @@ Table 1 shows the segmented regression results. For each keyword, I counted how 
 
 ```{r}
 
-kw_results <- readRDS("kw_results.RDS")
+kw_results <- readRDS("Replication/kw_results.RDS")
 
 table1 <- tibble::tribble(
   ~"Keyword", ~"Monthly change before ruling", ~"Jump at June 2022",
@@ -288,6 +288,6 @@ The analysis has several limitations. First, first-author location is an imperfe
 
 ## Reproducibility
 
-Data were pulled from PubMed on December 3rd, 2026, with the query described above. Code and data are available at [link].
+Data were pulled from PubMed on December 3rd, 2026, with the query described above. Code and data are available at <https://github.com/serenafaythe/Dobbs-Replication-Code)>.
 
 ## References
